@@ -652,3 +652,6 @@ html, body { background: #52331f; }
   .tray-pan, .menu-card canvas { transition: none; }
   .tray:hover .tray-pan, .menu-card:hover canvas { transform: none; }
 }
+.menu-card .pill { display:block; width:100%; min-width:0; white-space:normal; }
+.tray .pill { width: 140px; min-height: 38px; display:flex; flex-direction:column; justify-content:center; }
+.tray-pan img { object-fit:cover; }

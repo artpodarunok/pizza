@@ -1,18 +1,18 @@
 /* Donmigos Pizza — interactive builder */
 (function () {
   const TOPPINGS = [
-    { id: "cheese", name: "Pizza cheese", price: 0.45, tray: "assets/tray-cheese.png" },
-    { id: "pepperoni", name: "Pepperoni", price: 0.55, tray: "assets/tray-pepperoni.png" },
-    { id: "tomato", name: "Tomato", price: 0.35, tray: "assets/tray-tomato.png" },
-    { id: "salmon", name: "Salmon", price: 0.85, tray: "assets/tray-salmon.png" },
-    { id: "pineapple", name: "Pineapple", price: 0.4, tray: "assets/tray-pineapple.png" },
-    { id: "chicken", name: "Chicken", price: 0.65, tray: "assets/tray-chicken.png" },
-    { id: "olives", name: "Black olives", price: 0.35, tray: "assets/tray-olives.png" },
-    { id: "mozzarella", name: "Fresh mozzarella", price: 0.55, tray: "assets/tray-mozzarella.png" },
-    { id: "mushrooms", name: "Mushrooms", price: 0.4, tray: "assets/tray-mushrooms.png" },
-    { id: "basil", name: "Basil", price: 0.25, tray: "assets/tray-basil.png" },
-    { id: "onion", name: "Red onion", price: 0.3, tray: "assets/tray-onion.png" },
-    { id: "jalapeno", name: "Jalapeño", price: 0.35, tray: "assets/tray-jalapeno.png" },
+    { id: "cheese", name: "Pizza cheese", price: 0.45, tray: "assets/tray-cheese-photo.png" },
+    { id: "pepperoni", name: "Pepperoni", price: 0.55, tray: "assets/tray-pepperoni-photo.png" },
+    { id: "tomato", name: "Tomato", price: 0.35, tray: "assets/tray-tomato-photo.png" },
+    { id: "salmon", name: "Salmon", price: 0.85, tray: "assets/tray-salmon-photo.png" },
+    { id: "pineapple", name: "Pineapple", price: 0.4, tray: "assets/tray-pineapple-photo.png" },
+    { id: "chicken", name: "Chicken", price: 0.65, tray: "assets/tray-chicken-photo.png" },
+    { id: "olives", name: "Black olives", price: 0.35, tray: "assets/tray-olives-photo.png" },
+    { id: "mozzarella", name: "Fresh mozzarella", price: 0.55, tray: "assets/tray-mozzarella-photo.png" },
+    { id: "mushrooms", name: "Mushrooms", price: 0.4, tray: "assets/tray-mushrooms-photo.png" },
+    { id: "basil", name: "Basil", price: 0.25, tray: "assets/tray-basil-photo.png" },
+    { id: "onion", name: "Red onion", price: 0.3, tray: "assets/tray-onion-photo.png" },
+    { id: "jalapeno", name: "Jalapeño", price: 0.35, tray: "assets/tray-jalapeno-photo.png" },
   ];
   const SAUCES = [
     { id: "ketchup", name: "Ketchup", price: 0.75, bottle: "assets/bottle-ketchup.png" },
@@ -287,7 +287,19 @@
     }}
     g.shadowColor="rgba(88,32,13,.18)";g.shadowBlur=3;g.shadowOffsetY=1;
     g.strokeStyle=look.dark;g.lineWidth=width+1;path();g.stroke();
-    g.shadowColor="transparent";g.strokeStyle=baked?shade(look.fill,-14):look.fill;g.lineWidth=width;path();g.stroke();
+    g.shadowColor="transparent";g.strokeStyle=baked?shade(look.fill,-14):look.fill;g.lineWidth=width*.83;path();g.stroke();
+    // Vary the edge along the same continuous stroke instead of a factory-perfect spiral.
+    for(let i=0;i<pts.length;i++){
+      const p=pts[i], last=pts[i-1]||p;if(p.brk)continue;
+      const len=Math.hypot(p.x-last.x,p.y-last.y),steps=Math.max(1,Math.ceil(len/4));
+      for(let k=0;k<steps;k++){
+        const j=i*19+k,x=last.x+(p.x-last.x)*k/steps,y=last.y+(p.y-last.y)*k/steps;
+        const rr=width*(.42+.1*hash(j,31));
+        const grad=g.createRadialGradient(x-rr*.22,y-rr*.2,rr*.12,x,y,rr);
+        grad.addColorStop(0,baked?shade(look.fill,2):shade(look.fill,9));grad.addColorStop(.72,baked?shade(look.fill,-9):look.fill);grad.addColorStop(1,baked?shade(look.fill,-18):shade(look.fill,-12));
+        g.fillStyle=grad;g.beginPath();g.arc(x,y,rr,0,Math.PI*2);g.fill();
+      }
+    }
     // Broken, irregular highlights, flecks of tomato and oil, not a plastic-looking stripe.
     for(let i=0;i<pts.length;i++){
       const p=pts[i], last=pts[i-1]||p; if(p.brk)continue;
@@ -361,7 +373,7 @@
     if(baked)g.filter=type==="basil"?"brightness(.76) saturate(.82)":"brightness(.93) saturate(1.08) contrast(1.08)";
     g.drawImage(image,sx,sy,sw,sh,-w/2,-h/2,w,h);g.filter="none";
     const glow=g.createLinearGradient(-w/2,-h/2,w/2,h/2);
-    glow.addColorStop(0,"rgba(255,245,209,.18)");glow.addColorStop(.52,"rgba(255,224,164,0)");glow.addColorStop(1,"rgba(57,24,7,.20)");
+    glow.addColorStop(0,"rgba(255,245,209,.12)");glow.addColorStop(.52,"rgba(255,224,164,0)");glow.addColorStop(1,"rgba(57,24,7,.20)");
     g.fillStyle=glow;g.fillRect(-w/2,-h/2,w,h);
     if(baked&&(type==="cheese"||type==="mozzarella"||type==="chicken")){
       for(let j=0;j<8;j++){
@@ -372,11 +384,11 @@
   }
   function drawTopping(g,t,baked){
     const c=doughCenter(),r=doughRadius(),x=c.x+t.x*r,y=c.y+t.y*r;
-    g.save();g.translate(x,y);g.rotate(t.rot);g.scale(t.scale,t.scale);
-    const amount=({cheese:4,olives:2,jalapeno:2,salmon:2,pineapple:2,chicken:2,mozzarella:2,onion:2})[t.type]||1;
+    g.save();g.translate(x,y);g.rotate(t.rot);g.scale(t.scale*1.28,t.scale*1.28);
+    const amount=({cheese:6,pepperoni:2,tomato:2,olives:3,jalapeno:2,salmon:2,pineapple:3,chicken:2,mozzarella:3,onion:2,mushrooms:2,basil:2})[t.type]||1;
     for(let i=0;i<amount;i++){
       g.save();
-      const a=hash(t.seed,i+11)*Math.PI*2, distance=i===0?0:15+hash(t.seed,i+27)*7;
+      const a=hash(t.seed,i+11)*Math.PI*2, distance=i===0?0:15+hash(t.seed,i+27)*19;
       g.translate(Math.cos(a)*distance,Math.sin(a)*distance);g.rotate(hash(t.seed,i+43)*1.7-.85);
       if(!drawPhotoPiece(g,t.type,t.seed+i*17,baked,amount>1?.86:1)){
         const colors={cheese:"#ead8a5",pepperoni:"#ad302b",tomato:"#db5740",salmon:"#e88b61",pineapple:"#e6c04e",chicken:"#b88153",olives:"#292520",mozzarella:"#f2e9d7",mushrooms:"#bda17d",basil:"#497c36",onion:"#ab6ba0",jalapeno:"#538238"};
@@ -408,7 +420,8 @@
       }
       drawDoughBase(g, c.x, c.y, r, state.baked);
       state.sauces.forEach((stroke) => drawSauceStroke(g, stroke, state.baked));
-      state.toppings.forEach((t) => drawTopping(g, t, state.baked));
+      g.save();g.beginPath();g.arc(c.x,c.y,r*.91,0,Math.PI*2);g.clip();
+      state.toppings.forEach((t) => drawTopping(g, t, state.baked));g.restore();
       if (state.sliced) {
         g.strokeStyle = "rgba(90, 40, 16, 0.35)";
         g.lineWidth = 2;
