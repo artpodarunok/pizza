@@ -94,32 +94,8 @@
   }
 
   function drawWood() {
-    const c = $("wood");
-    const g = c.getContext("2d");
-    const w = c.width, h = c.height;
-    const img = g.createImageData(w, h);
-    const d = img.data;
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        const grain = fbm(x * 0.012, y * 0.085);
-        const fine = fbm(x * 0.04, y * 0.35);
-        const plank = Math.floor(y / 168);
-        const seam = (y % 168) < 3 ? 0.82 : 1;
-        const wave = Math.sin(x * 0.01 + plank) * 8;
-        const t = grain * 0.72 + fine * 0.28;
-        let r = 176 + t * 62 + wave * 0.15;
-        let gg = 112 + t * 48;
-        let b = 48 + t * 22;
-        r *= seam; gg *= seam; b *= seam;
-        const vig = 1 - Math.hypot((x - w / 2) / w, (y - h / 2) / h) * 0.28;
-        const i = (y * w + x) * 4;
-        d[i] = Math.max(0, Math.min(255, r * vig));
-        d[i + 1] = Math.max(0, Math.min(255, gg * vig));
-        d[i + 2] = Math.max(0, Math.min(255, b * vig));
-        d[i + 3] = 255;
-      }
-    }
-    g.putImageData(img, 0, 0);
+    // Existing photographic wood image is styled directly; no multi-million-pixel startup loop.
+    $("wood").classList.add("photo-wood");
   }
 
   function fitStage() {
@@ -237,128 +213,92 @@
     return "Move the bottle across the dough";
   }
 
-  function drawDoughBase(g, cx, cy, r, baked) {
-    g.save();
-    g.beginPath();
-    g.ellipse(cx + 6, cy + 16, r * 1.02, r * 0.98, 0, 0, Math.PI * 2);
-    g.fillStyle = "rgba(50, 24, 8, 0.22)";
-    g.filter = "blur(8px)";
-    g.fill();
-    g.restore();
-
-    g.save();
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.clip();
-    if (!baked) {
-      const grd = g.createRadialGradient(cx - r * 0.18, cy - r * 0.22, r * 0.08, cx, cy, r);
-      grd.addColorStop(0, "#f7f0de");
-      grd.addColorStop(0.62, "#efe2c6");
-      grd.addColorStop(0.86, "#e2d0ae");
-      grd.addColorStop(1, "#cbb48c");
-      g.fillStyle = grd;
-      g.fillRect(cx - r, cy - r, r * 2, r * 2);
-      for (let i = 0; i < 1400; i++) {
-        const a = hash(i, 3) * Math.PI * 2;
-        const rr = Math.sqrt(hash(i, 9)) * r * 0.98;
-        const x = cx + Math.cos(a) * rr;
-        const y = cy + Math.sin(a) * rr;
-        const n = fbm(x * 0.035, y * 0.035);
-        g.fillStyle = n > 0.55 ? "rgba(255,252,244," + (0.08 + n * 0.12) + ")" : "rgba(168,140,96," + (0.05 + (1 - n) * 0.08) + ")";
-        g.beginPath();
-        g.arc(x, y, 0.8 + n * 1.6, 0, Math.PI * 2);
-        g.fill();
+  // Cache the physically shaded dough once per state and size, not per pointer event.
+  const doughTextures = new Map();
+  const clamp01 = (x) => Math.max(0, Math.min(1, x));
+  function doughEdge(a) { return 0.983 + .012*Math.sin(a*5+.8)+.008*Math.sin(a*11-1)+.005*Math.sin(a*19); }
+  function doughTexture(baked) {
+    if (doughTextures.has(baked)) return doughTextures.get(baked);
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 620;
+    const g = cv.getContext("2d"), im = g.createImageData(620,620);
+    const d = im.data, R=300;
+    for(let y=0;y<620;y++) for(let x=0;x<620;x++) {
+      const nx=(x-310)/R, ny=(y-310)/R, a=Math.atan2(ny,nx);
+      const q=Math.hypot(nx,ny)/doughEdge(a);
+      if(q>1.004) continue;
+      const coarse=noise(x*.025,y*.025), detail=noise(x*.12,y*.12), grain=hash(x,y);
+      const rim=clamp01((q-.77-.018*Math.sin(a*9))/ .18);
+      const rise=Math.exp(-Math.pow((q-.89)/.088,2));
+      const edge=clamp01((q-.94)/.065);
+      const light=(-nx*.42-ny*.58)*7;
+      const fine=(detail-.5)*14+(grain-.5)*7+(coarse-.5)*19;
+      let rr,gg,bb;
+      if(baked) {
+        // Open, flour-dusted crumb on the rim and irregular toasted high points.
+        const toast=clamp01((coarse*.64+detail*.36-.45)*2.1);
+        const char=clamp01((coarse*.7+detail*.3-.72)*5)*rise;
+        const amber=rim*(.53+.45*toast);
+        rr=237-21*amber-97*char-40*edge+light+fine;
+        gg=208-80*amber-92*char-40*edge+light+fine;
+        bb=156-91*amber-64*char-30*edge+light+fine;
+        rr+=rise*15; gg+=rise*10; bb+=rise*5;
+      } else {
+        rr=235+light+fine+rise*9-edge*31;
+        gg=221+light+fine+rise*8-edge*35;
+        bb=193+light+fine+rise*10-edge*41;
       }
-      for (let i = 0; i < 28; i++) {
-        const a = hash(i, 14) * Math.PI * 2;
-        const rr = hash(i, 18) * r * 0.72;
-        g.beginPath();
-        g.ellipse(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 3 + hash(i, 2) * 5, 2 + hash(i, 4) * 3, a, 0, Math.PI * 2);
-        g.fillStyle = "rgba(186, 158, 112, 0.18)";
-        g.fill();
-      }
-      g.beginPath();
-      g.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
-      g.strokeStyle = "rgba(186, 154, 108, 0.55)";
-      g.lineWidth = r * 0.11;
-      g.stroke();
-      g.beginPath();
-      g.arc(cx - r * 0.18, cy - r * 0.2, r * 0.55, 0, Math.PI * 2);
-      g.strokeStyle = "rgba(255,255,255,0.16)";
-      g.lineWidth = r * 0.08;
-      g.stroke();
-    } else {
-      const cheese = g.createRadialGradient(cx - 20, cy - 24, 10, cx, cy, r * 0.78);
-      cheese.addColorStop(0, "#f6e7b4");
-      cheese.addColorStop(0.55, "#efd48a");
-      cheese.addColorStop(1, "#e2bc62");
-      g.fillStyle = cheese;
-      g.fillRect(cx - r, cy - r, r * 2, r * 2);
-      for (let i = 0; i < 40; i++) {
-        const a = hash(i, 21) * Math.PI * 2;
-        const rr = hash(i, 7) * r * 0.62;
-        g.beginPath();
-        g.ellipse(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 8 + hash(i, 2) * 16, 5 + hash(i, 4) * 8, a, 0, Math.PI * 2);
-        g.fillStyle = "rgba(255, 236, 170, 0.35)";
-        g.fill();
-      }
-      g.beginPath();
-      g.arc(cx, cy, r, 0, Math.PI * 2);
-      g.arc(cx, cy, r * 0.78, 0, Math.PI * 2, true);
-      const crust = g.createRadialGradient(cx, cy, r * 0.78, cx, cy, r);
-      crust.addColorStop(0, "#e0a24a");
-      crust.addColorStop(0.45, "#c47a2c");
-      crust.addColorStop(0.8, "#8a4518");
-      crust.addColorStop(1, "#5a2a10");
-      g.fillStyle = crust;
-      g.fill("evenodd");
-      for (let i = 0; i < 70; i++) {
-        const a = (i / 70) * Math.PI * 2 + hash(i, 1) * 0.08;
-        const rr = r * (0.84 + hash(i, 5) * 0.13);
-        const blister = 5 + hash(i, 8) * 11;
-        g.beginPath();
-        g.ellipse(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, blister, blister * 0.7, a, 0, Math.PI * 2);
-        g.fillStyle = hash(i, 11) > 0.55 ? "rgba(40, 16, 6, 0.55)" : "rgba(255, 196, 90, 0.35)";
-        g.fill();
-      }
+      const i=(y*620+x)*4;
+      d[i]=rr; d[i+1]=gg; d[i+2]=bb; d[i+3]=255*clamp01((1.004-q)*300);
     }
-    g.restore();
+    g.putImageData(im,0,0);
+    // Pores and fermentation bubbles: softly shaded, non-uniform, integrated into the crumb.
+    for(let i=0;i<(baked?260:180);i++){
+      const a=hash(i,23)*Math.PI*2, rr=baked?(i<150?.80+.15*hash(i,52):Math.sqrt(hash(i,52))*.75):Math.sqrt(hash(i,52))*.92;
+      const x=310+Math.cos(a)*rr*R, y=310+Math.sin(a)*rr*R;
+      const s=(baked?1.4:1)+Math.pow(hash(i,80),3)*(baked?10:5);
+      const grad=g.createRadialGradient(x-s*.3,y-s*.35,0,x,y,s);
+      grad.addColorStop(0,baked?"rgba(69,29,10,.42)":"rgba(126,101,65,.22)");
+      grad.addColorStop(.55,baked?"rgba(160,76,19,.26)":"rgba(155,129,93,.13)");
+      grad.addColorStop(1,"rgba(140,92,32,0)");
+      g.fillStyle=grad;g.beginPath();g.ellipse(x,y,s,s*.66,a,0,Math.PI*2);g.fill();
+      g.beginPath();g.ellipse(x+s*.15,y+s*.45,s*.7,s*.17,a,0,Math.PI*2);
+      g.fillStyle=baked?"rgba(255,219,146,.24)":"rgba(255,249,230,.35)";g.fill();
+    }
+    doughTextures.set(baked,cv);
+    return cv;
+  }
+  function drawDoughBase(g,cx,cy,r,baked) {
+    g.save();
+    g.shadowColor="rgba(55,31,11,.43)";g.shadowBlur=16;g.shadowOffsetY=9;
+    const texture=doughTexture(baked), size=r*620/300;
+    g.drawImage(texture,cx-size/2,cy-size/2,size,size);g.restore();
   }
 
   function drawSauceStroke(g, stroke, baked) {
     if (!stroke.points.length) return;
-    const look = SAUCE_LOOK[stroke.type];
-    const c = doughCenter();
-    const r = doughRadius();
-    g.save();
-    g.beginPath();
-    g.arc(c.x, c.y, r * 0.96, 0, Math.PI * 2);
-    g.clip();
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    const width = baked ? 28 : 34;
-    const pts = stroke.points.map((p) => ({ x: c.x + p.x * r, y: c.y + p.y * r, brk: !!p.brk }));
-    function path() {
-      g.beginPath();
-      g.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) {
-        const prev = pts[i - 1];
-        const cur = pts[i];
-        if (cur.brk) g.moveTo(cur.x, cur.y);
-        else g.quadraticCurveTo(prev.x, prev.y, (prev.x + cur.x) / 2, (prev.y + cur.y) / 2);
+    const look=SAUCE_LOOK[stroke.type], c=doughCenter(), r=doughRadius();
+    const pts=stroke.points.map(p=>({x:c.x+p.x*r,y:c.y+p.y*r,brk:p.brk}));
+    const width=(baked?26:30)*r/260;
+    g.save();g.beginPath();g.arc(c.x,c.y,r*.84,0,Math.PI*2);g.clip();
+    g.lineCap="round";g.lineJoin="round";
+    function path(){g.beginPath();g.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++){
+      const p=pts[i];if(p.brk)g.moveTo(p.x,p.y);else g.lineTo(p.x,p.y);
+    }}
+    g.shadowColor="rgba(88,32,13,.18)";g.shadowBlur=3;g.shadowOffsetY=1;
+    g.strokeStyle=look.dark;g.lineWidth=width+1;path();g.stroke();
+    g.shadowColor="transparent";g.strokeStyle=baked?shade(look.fill,-14):look.fill;g.lineWidth=width;path();g.stroke();
+    // Broken, irregular highlights, flecks of tomato and oil, not a plastic-looking stripe.
+    for(let i=0;i<pts.length;i++){
+      const p=pts[i], last=pts[i-1]||p; if(p.brk)continue;
+      const dist=Math.hypot(p.x-last.x,p.y-last.y), steps=Math.max(1,Math.ceil(dist/5));
+      for(let k=0;k<steps;k++){
+        const xx=last.x+(p.x-last.x)*k/steps, yy=last.y+(p.y-last.y)*k/steps;
+        const j=i*17+k, a=hash(j,2)*Math.PI*2, v=Math.sqrt(hash(j,9))*width*.44;
+        g.fillStyle=hash(j,17)>.52?(baked?"rgba(255,197,129,.15)":look.gloss):"rgba(94,32,7,.16)";
+        g.beginPath();g.ellipse(xx+Math.cos(a)*v,yy+Math.sin(a)*v,1+hash(j,6)*2.1,.7+hash(j,8)*1.2,a,0,Math.PI*2);g.fill();
       }
-      g.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
     }
-    g.strokeStyle = look.dark;
-    g.lineWidth = width + 6;
-    path(); g.stroke();
-    g.strokeStyle = baked ? shade(look.fill, -18) : look.fill;
-    g.lineWidth = width;
-    path(); g.stroke();
-    g.strokeStyle = look.gloss;
-    g.lineWidth = width * 0.28;
-    g.translate(-2, -3);
-    path(); g.stroke();
     g.restore();
   }
 
@@ -370,78 +310,81 @@
     return "rgb(" + r + "," + g + "," + b + ")";
   }
 
-  function drawTopping(g, t, baked) {
-    const c = doughCenter();
-    const r = doughRadius();
-    const x = c.x + t.x * r;
-    const y = c.y + t.y * r;
-    g.save();
-    g.translate(x, y);
-    g.rotate(t.rot);
-    g.scale(t.scale * 1.35, t.scale * 1.35);
-    const cook = baked ? 0.88 : 1;
-    if (t.type === "cheese") {
-      for (let i = 0; i < 7; i++) {
-        g.save();
-        g.rotate(hash(t.seed, i) * 1.4 - 0.7);
-        g.fillStyle = baked ? "#f0d27a" : "#f6efd2";
-        g.fillRect(-10, -1.4 + i * 0.2, 18 + hash(t.seed, i + 3) * 8, 2.4);
-        g.restore();
-      }
-    } else if (t.type === "pepperoni") {
-      g.beginPath(); g.arc(0, 0, 16, 0, Math.PI * 2);
-      g.fillStyle = baked ? "#a32028" : "#c4333a"; g.fill();
-      g.fillStyle = "rgba(90, 16, 18, 0.45)";
-      for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(-6 + i * 3, -4 + (i % 2) * 6, 1.6, 0, Math.PI * 2); g.fill(); }
-    } else if (t.type === "tomato") {
-      g.beginPath(); g.ellipse(0, 0, 15, 12, 0, 0, Math.PI * 2);
-      g.fillStyle = baked ? "#b4332c" : "#d2453a"; g.fill();
-      g.beginPath(); g.ellipse(0, 0, 7, 5, 0, 0, Math.PI * 2);
-      g.fillStyle = "#f0c2a0"; g.fill();
-    } else if (t.type === "salmon") {
-      g.beginPath(); g.ellipse(0, 0, 16, 10, 0.3, 0, Math.PI * 2);
-      g.fillStyle = baked ? "#d4784a" : "#e88962"; g.fill();
-      g.strokeStyle = "rgba(255,220,190,0.7)"; g.lineWidth = 1.4;
-      g.beginPath(); g.moveTo(-10, -2); g.quadraticCurveTo(0, 4, 10, -1); g.stroke();
-    } else if (t.type === "pineapple") {
-      g.fillStyle = baked ? "#e0b43a" : "#f0d15a";
-      g.beginPath(); g.moveTo(-10, 6); g.lineTo(0, -10); g.lineTo(12, 4); g.lineTo(2, 10); g.closePath(); g.fill();
-    } else if (t.type === "chicken") {
-      g.fillStyle = baked ? "#c9844a" : "#e0b07a";
-      g.beginPath(); g.ellipse(0, 0, 14, 9, 0.4, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "rgba(120, 70, 30, 0.45)"; g.stroke();
-    } else if (t.type === "olives") {
-      g.beginPath(); g.ellipse(0, 0, 9, 7, 0, 0, Math.PI * 2);
-      g.fillStyle = "#1c1a18"; g.fill();
-      g.beginPath(); g.ellipse(0, 0, 4, 3, 0, 0, Math.PI * 2);
-      g.fillStyle = baked ? "#3a3428" : "#cfc6b4"; g.fill();
-    } else if (t.type === "mozzarella") {
-      g.fillStyle = baked ? "#f4efe2" : "#fbfaf6";
-      g.beginPath(); g.ellipse(0, 0, 13, 9, 0.2, 0, Math.PI * 2); g.fill();
-      if (baked) { g.fillStyle = "rgba(210, 160, 70, 0.35)"; g.beginPath(); g.ellipse(3, 2, 6, 3, 0, 0, Math.PI * 2); g.fill(); }
-    } else if (t.type === "mushrooms") {
-      g.fillStyle = baked ? "#8a5a38" : "#c4a07a";
-      g.beginPath(); g.ellipse(0, -2, 14, 8, 0, Math.PI, 0); g.fill();
-      g.fillRect(-3, -2, 6, 10);
-      g.fillStyle = "rgba(80, 46, 24, 0.35)";
-      g.beginPath(); g.ellipse(0, -2, 8, 3, 0, 0, Math.PI * 2); g.fill();
-    } else if (t.type === "basil") {
-      g.fillStyle = baked ? "#2f6a32" : "#3f8a3c";
-      g.beginPath(); g.ellipse(0, 0, 8, 14, 0.4, 0, Math.PI * 2); g.fill();
-      g.strokeStyle = "rgba(220, 240, 180, 0.6)"; g.beginPath(); g.moveTo(0, -10); g.lineTo(0, 10); g.stroke();
-    } else if (t.type === "onion") {
-      g.strokeStyle = baked ? "#8a3d78" : "#c46ab0";
-      g.lineWidth = 3.2;
-      g.beginPath(); g.arc(0, 0, 12, 0.2, Math.PI * 1.5); g.stroke();
-      g.beginPath(); g.arc(0, 0, 7, 0.4, Math.PI * 1.6); g.stroke();
-    } else if (t.type === "jalapeno") {
-      g.strokeStyle = baked ? "#2f6b28" : "#3f8f34";
-      g.lineWidth = 4;
-      g.beginPath(); g.ellipse(0, 0, 11, 8, 0.3, 0, Math.PI * 2); g.stroke();
-      g.fillStyle = baked ? "#d7e7a0" : "#e7f0b4";
-      g.beginPath(); g.ellipse(0, 0, 5, 3.4, 0.3, 0, Math.PI * 2); g.fill();
+  // Each source crop is sampled from the matching photograph in this repository.
+  // Masks isolate the food from surrounding metal tray and wood.
+  const foodPhotos = {};
+  const pieces = {
+    cheese: [[34,25,36,34,"oval"],[57,25,35,34,"oval"]],
+    pepperoni: [[40,42,56,39,"oval"],[25,9,49,36,"oval"]],
+    tomato: [[13,39,51,37,"oval"],[53,13,55,36,"oval"]],
+    salmon: [[48,13,29,25,"chunk"],[66,40,32,27,"chunk"],[39,38,24,28,"chunk"]],
+    pineapple: [[37,34,31,29,"chunk"],[63,36,34,32,"chunk"]],
+    chicken: [[47,28,41,28,"chunk"],[67,51,43,25,"chunk"]],
+    olives: [[49,26,23,21,"ring"],[45,47,24,22,"ring"],[76,45,24,23,"ring"]],
+    mozzarella: [[48,32,37,35,"chunk"],[80,48,34,27,"chunk"]],
+    mushrooms: [[39,16,38,34,"oval"],[62,41,44,35,"oval"]],
+    basil: [[27,44,55,29,"leaf"],[44,16,48,30,"leaf"]],
+    onion: [[15,15,50,25,"ring"],[36,34,63,37,"ring"]],
+    jalapeno: [[44,26,29,25,"oval"],[61,47,33,31,"oval"]]
+  };
+  function preloadFood() {
+    TOPPINGS.forEach(t=>{
+      const img=new Image();img.onload=()=>{foodPhotos[t.id]=img;if(t.id==="basil"||t.id==="tomato"||t.id==="mozzarella"){document.querySelectorAll(".menu-card[data-extra=salad] canvas").forEach(cv=>drawFoodIcon(cv,"salad"));}if(state.phase==="build"){renderPizza();if(state.extras.salad)renderTable();}};img.src=t.tray;
+    });
+    ["cola","lager","wings"].forEach(id=>{
+      const img=new Image();img.onload=()=>{foodPhotos[id]=img;document.querySelectorAll(".menu-card[data-extra='"+id+"'] canvas").forEach(cv=>drawFoodIcon(cv,id));if(state.phase==="build")renderTable();};img.src="assets/table-"+id+".png";
+    });
+  }
+  function piecePath(g, kind,w,h) {
+    g.beginPath();
+    if(kind==="chunk"){
+      g.moveTo(-w*.39,-h*.39);g.quadraticCurveTo(-w*.06,-h*.57,w*.35,-h*.41);
+      g.quadraticCurveTo(w*.54,-h*.20,w*.43,h*.25);g.quadraticCurveTo(w*.25,h*.52,-w*.15,h*.43);
+      g.quadraticCurveTo(-w*.52,h*.26,-w*.47,-h*.12);g.closePath();
+    }else if(kind==="leaf"){
+      g.moveTo(-w*.48,0);g.bezierCurveTo(-w*.20,-h*.56,w*.27,-h*.55,w*.5,-h*.11);
+      g.bezierCurveTo(w*.18,h*.53,-w*.19,h*.54,-w*.48,0);g.closePath();
+    }else{
+      g.ellipse(0,0,w*.48,h*.48,0,0,Math.PI*2);
+      if(kind==="ring")g.ellipse(0,0,w*.21,h*.21,0,0,Math.PI*2,true);
     }
-    g.globalAlpha = cook;
+  }
+  function drawPhotoPiece(g,type,seed,baked,scale=1){
+    const image=foodPhotos[type], variants=pieces[type];
+    if(!image || !variants)return false;
+    const [sx,sy,sw,sh,kind]=variants[Math.floor(hash(seed,14)*variants.length)];
+    const max=({cheese:29,pepperoni:46,tomato:48,salmon:34,pineapple:37,chicken:40,olives:24,mozzarella:37,mushrooms:44,basil:45,onion:48,jalapeno:30})[type];
+    const w=max*scale, h=w*sh/sw*(baked&&type==="mozzarella"?.85:1);
+    g.save();g.shadowColor="rgba(65,31,13,.4)";g.shadowBlur=3.3;g.shadowOffsetY=2;
+    piecePath(g,kind,w,h);g.fillStyle=type==="basil"?"#48652b":"#825635";g.fill("evenodd");
+    g.shadowColor="transparent";piecePath(g,kind,w,h);g.clip("evenodd");
+    if(baked)g.filter=type==="basil"?"brightness(.76) saturate(.82)":"brightness(.93) saturate(1.08) contrast(1.08)";
+    g.drawImage(image,sx,sy,sw,sh,-w/2,-h/2,w,h);g.filter="none";
+    const glow=g.createLinearGradient(-w/2,-h/2,w/2,h/2);
+    glow.addColorStop(0,"rgba(255,245,209,.18)");glow.addColorStop(.52,"rgba(255,224,164,0)");glow.addColorStop(1,"rgba(57,24,7,.20)");
+    g.fillStyle=glow;g.fillRect(-w/2,-h/2,w,h);
+    if(baked&&(type==="cheese"||type==="mozzarella"||type==="chicken")){
+      for(let j=0;j<8;j++){
+        g.fillStyle="rgba(132,59,13,.23)";g.beginPath();g.arc((hash(seed,j)-.5)*w,(hash(seed,j+15)-.5)*h,.6+hash(seed,j+20)*1.7,0,Math.PI*2);g.fill();
+      }
+    }
+    g.restore();return true;
+  }
+  function drawTopping(g,t,baked){
+    const c=doughCenter(),r=doughRadius(),x=c.x+t.x*r,y=c.y+t.y*r;
+    g.save();g.translate(x,y);g.rotate(t.rot);g.scale(t.scale,t.scale);
+    const amount=({cheese:4,olives:2,jalapeno:2,salmon:2,pineapple:2,chicken:2,mozzarella:2,onion:2})[t.type]||1;
+    for(let i=0;i<amount;i++){
+      g.save();
+      const a=hash(t.seed,i+11)*Math.PI*2, distance=i===0?0:15+hash(t.seed,i+27)*7;
+      g.translate(Math.cos(a)*distance,Math.sin(a)*distance);g.rotate(hash(t.seed,i+43)*1.7-.85);
+      if(!drawPhotoPiece(g,t.type,t.seed+i*17,baked,amount>1?.86:1)){
+        const colors={cheese:"#ead8a5",pepperoni:"#ad302b",tomato:"#db5740",salmon:"#e88b61",pineapple:"#e6c04e",chicken:"#b88153",olives:"#292520",mozzarella:"#f2e9d7",mushrooms:"#bda17d",basil:"#497c36",onion:"#ab6ba0",jalapeno:"#538238"};
+        const grad=g.createRadialGradient(-5,-7,1,0,0,16);grad.addColorStop(0,shade(colors[t.type],25));grad.addColorStop(1,colors[t.type]);
+        g.shadowColor="rgba(64,28,9,.35)";g.shadowBlur=3;g.shadowOffsetY=2;piecePath(g,(pieces[t.type]||[[0,0,0,0,"oval"]])[0][4],33,24);g.fillStyle=grad;g.fill("evenodd");
+      }
+      g.restore();
+    }
     g.restore();
   }
 
@@ -482,29 +425,58 @@
     const g = cv.getContext("2d");
     const w = cv.width, h = cv.height;
     g.clearRect(0, 0, w, h);
-    if (id === "knots") {
-      g.fillStyle = "#8d1d24";
-      roundRect(g, 18, 28, 106, 52, 8); g.fill();
-      g.fillStyle = "#d7a15a";
-      [[40, 42], [62, 36], [84, 44], [52, 56], [76, 58]].forEach(([x, y]) => {
-        g.beginPath(); g.ellipse(x, y, 14, 10, 0.4, 0, Math.PI * 2); g.fill();
-      });
-    } else if (id === "salad") {
-      g.fillStyle = "#8d1d24";
-      g.beginPath(); g.ellipse(71, 58, 48, 28, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = "#3f8a3c";
-      g.beginPath(); g.ellipse(71, 46, 40, 22, 0, 0, Math.PI * 2); g.fill();
-      g.fillStyle = "#d2453a";
-      g.beginPath(); g.arc(58, 44, 6, 0, Math.PI * 2); g.arc(82, 50, 5, 0, Math.PI * 2); g.fill();
-      g.fillStyle = "#f4efe2";
-      g.fillRect(66, 38, 16, 8);
-    } else if (id === "fries") {
-      g.fillStyle = "#8d1d24";
-      roundRect(g, 28, 40, 86, 42, 6); g.fill();
-      g.fillStyle = "#f0d27a";
-      for (let i = 0; i < 8; i++) g.fillRect(38 + i * 8, 18 + (i % 3) * 4, 5, 36);
-      g.fillStyle = "#f4efe6";
-      g.fillRect(28, 40, 86, 8);
+    // Keep the complete photographed item; its crop has no embedded label.
+    if(foodPhotos[id]){
+      const photo=foodPhotos[id];
+      const scale=Math.min(w/photo.width,h/photo.height);
+      const dw=photo.width*scale, dh=photo.height*scale;
+      g.save();roundRect(g,(w-dw)/2,(h-dh)/2,dw,dh,7);g.clip();
+      g.drawImage(photo,(w-dw)/2,(h-dh)/2,dw,dh);g.restore();return;
+    }
+    g.save();g.scale(w/142,h/92);
+    if (id === "knots" || id === "fries" || id === "salad") {
+      // The original menu crops include a price label and omit part of the dish.
+      // Use detailed food rendering instead of misrepresenting a cropped photograph.
+      const plate=g.createLinearGradient(0,31,0,88);
+      plate.addColorStop(0,"#c13c34");plate.addColorStop(.42,"#952a24");plate.addColorStop(1,"#5f161a");
+      g.shadowColor="rgba(42,19,7,.35)";g.shadowBlur=5;g.shadowOffsetY=4;
+      if(id==="salad"){
+        g.fillStyle=plate;g.beginPath();g.ellipse(71,58,48,31,0,0,Math.PI*2);g.fill();
+        g.shadowColor="transparent";g.fillStyle="#5c2d1b";g.beginPath();g.ellipse(71,43,47,27,0,0,Math.PI*2);g.fill();
+        for(let i=0;i<40;i++){
+          const a=hash(i,14)*Math.PI*2,r=Math.sqrt(hash(i,33));
+          g.save();g.translate(71+Math.cos(a)*r*40,43+Math.sin(a)*r*21);g.rotate(a);
+          if(!drawPhotoPiece(g,i%8===0?"tomato":"basil",i,false,i%8===0?.34:.50)){
+            g.fillStyle=i%8===0?"#db6b42":"#6a963c";piecePath(g,"leaf",18,10);g.fill();
+          }g.restore();
+        }
+        for(let i=0;i<7;i++){g.save();g.translate(48+hash(i,66)*48,30+hash(i,74)*25);g.rotate(i);drawPhotoPiece(g,"mozzarella",i,false,.3);g.restore();}
+      }else{
+        g.fillStyle=plate;roundRect(g,18,36,106,46,8);g.fill();g.shadowColor="transparent";
+        g.fillStyle="#f2e5ce";roundRect(g,22,36,98,30,4);g.fill();
+        for(let i=0;i<9;i++)for(let j=0;j<3;j++){if((i+j)%2===0){g.fillStyle="#b63c36";g.fillRect(23+i*10,37+j*9,10,9);}}
+        if(id==="fries"){
+          for(let i=0;i<28;i++){
+            const x=35+hash(i,4)*72,y=25+hash(i,14)*31, len=20+hash(i,25)*27;
+            g.save();g.translate(x,y);g.rotate((hash(i,9)-.5)*1.3);
+            const grad=g.createLinearGradient(-3,0,4,0);grad.addColorStop(0,"#c98227");grad.addColorStop(.32,"#ffdf8c");grad.addColorStop(.7,"#edb748");grad.addColorStop(1,"#b97123");
+            g.shadowColor="rgba(83,38,8,.24)";g.shadowBlur=2;g.shadowOffsetY=1;g.fillStyle=grad;roundRect(g,-3,-len/2,6.3,len,1.5);g.fill();
+            g.restore();
+          }
+        }else{
+          for(let i=0;i<7;i++){
+            const x=35+(i%4)*23+hash(i,3)*5,y=35+Math.floor(i/4)*20;
+            g.save();g.translate(x,y);g.rotate(hash(i,14)*2);
+            g.lineCap="round";g.lineJoin="round";g.beginPath();g.moveTo(-10,5);g.bezierCurveTo(-18,-13,15,-14,12,2);g.bezierCurveTo(7,15,-9,13,1,-1);g.lineWidth=12;
+            g.shadowColor="#6c411c70";g.shadowBlur=3;g.strokeStyle="#a75b25";g.stroke();
+            g.shadowColor="transparent";g.translate(-.8,-1.7);g.lineWidth=9;g.strokeStyle="#e2a45a";g.stroke();
+            g.translate(-1,-1);g.lineWidth=3.5;g.strokeStyle="#fbd292";g.stroke();
+            for(let j=0;j<9;j++){g.fillStyle=j%3?"#567837":"#f5e0b2";g.fillRect((hash(i,j)-.5)*24,(hash(i,j+23)-.5)*16,1.8,1.2);}
+            g.restore();
+          }
+        }
+        g.fillStyle=plate;g.beginPath();g.moveTo(20,62);g.lineTo(122,62);g.lineTo(115,80);g.quadraticCurveTo(71,88,27,80);g.closePath();g.fill();
+      }
     } else if (id === "wings") {
       g.fillStyle = "#8d1d24";
       roundRect(g, 16, 46, 110, 36, 6); g.fill();
@@ -527,6 +499,7 @@
       g.fillStyle = "#f7f3ea";
       g.beginPath(); g.ellipse(71, 32, 22, 10, 0, 0, Math.PI * 2); g.fill();
     }
+    g.restore();
   }
 
   function roundRect(g, x, y, w, h, r) {
@@ -594,11 +567,7 @@
       const pan = btn.querySelector(".tray-pan");
       const img = new Image();
       img.alt = t.name;
-      img.onload = () => {
-      const weak = t.id === "olives" || t.id === "mozzarella" || t.id === "mushrooms" || trayLooksSparse(img);
-      if (weak) paintTrayFallback(pan, t.id);
-      else pan.appendChild(img);
-      };
+      img.onload = () => pan.appendChild(img);
       img.onerror = () => paintTrayFallback(pan, t.id);
       img.src = t.tray;
       trayGrid.appendChild(btn);
@@ -708,26 +677,12 @@
       btn.style.left = spot.x + "px";
       btn.style.top = (spot.y + (item.id === "lager" || item.id === "cola" ? 0 : 0)) + "px";
       btn.setAttribute("aria-label", "Remove " + item.name);
-      if (item.id === "lager") {
-        const img = document.createElement("img");
-        img.src = "assets/table-lager.png";
-        img.alt = item.name;
-        img.width = spot.w;
-        btn.appendChild(img);
-      } else if (item.id === "wings") {
-        const img = document.createElement("img");
-        img.src = "assets/table-wings.png";
-        img.alt = item.name;
-        img.width = spot.w;
-        btn.appendChild(img);
-      } else {
-        const cv = document.createElement("canvas");
-        cv.width = 180; cv.height = 140;
-        drawFoodIcon(cv, item.id);
-        cv.style.width = spot.w + "px";
-        cv.style.height = "auto";
-        btn.appendChild(cv);
-      }
+      const cv = document.createElement("canvas");
+      cv.width = 260; cv.height = 210;
+      drawFoodIcon(cv,item.id);
+      cv.style.width = spot.w + "px";
+      cv.style.height = "auto";
+      btn.appendChild(cv);
       host.appendChild(btn);
     });
   }
@@ -1141,6 +1096,7 @@
   drawWood();
   fitStage();
   buildMenus();
+  preloadFood();
   bind();
   refreshChrome();
 })();
