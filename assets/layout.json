@@ -1,0 +1,31 @@
+{
+  "stage": [
+    2014,
+    1296
+  ],
+  "dough": {
+    "cx": 858,
+    "cy": 786,
+    "r": 248
+  },
+  "box": [
+    518,
+    392,
+    1192,
+    1062
+  ],
+  "sprites": {
+    "cheese": 10,
+    "pepperoni": 3,
+    "tomato": 0,
+    "salmon": 4,
+    "pineapple": 1,
+    "chicken": 2,
+    "olives": 6,
+    "mozzarella": 3,
+    "mushrooms": 0,
+    "basil": 0,
+    "onion": 1,
+    "jalapeno": 0
+  }
+}

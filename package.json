@@ -1,0 +1,11 @@
+{
+  "name": "donmigos-pizza",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Donmigos Pizza — build a pizza from the crust up.",
+  "scripts": {
+    "start": "python3 -m http.server 4174",
+    "dev": "python3 -m http.server 4174",
+    "build": "node -e \"const fs=require('fs'); for (const f of ['index.html','styles.css','js/app.js','assets/landing.jpg','assets/bottle-ketchup.png','fonts/Lobster-Regular.ttf']) { if (!fs.existsSync(f)) { console.error('missing', f); process.exit(1);} } console.log('Donmigos Pizza static build ok');\""
+  }
+}
